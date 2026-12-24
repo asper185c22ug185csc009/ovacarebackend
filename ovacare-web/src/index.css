@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Brand Colors extracted directly from OvaCare SwiftUI app */
+  --color-ova-50: #F8F3FF;
+  --color-ova-100: #F0E6FF;
+  --color-ova-200: #E6DCFA;
+  --color-ova-300: #D1BAFF;
+  --color-ova-400: #AD85FA;
+  --color-ova-500: #A154FC;
+  --color-ova-600: #7D52D9;
+  --color-ova-700: #6B29CF;
+  --color-ova-800: #4D2680;
+  --color-ova-900: #38286B;
+
+  --shadow-ova: 0 8px 28px -6px rgba(125, 82, 217, 0.16), 0 4px 12px -4px rgba(77, 38, 128, 0.08);
+  --shadow-ova-lg: 0 18px 40px -12px rgba(125, 82, 217, 0.28), 0 8px 20px -8px rgba(77, 38, 128, 0.12);
+  --shadow-card: 0 4px 20px -2px rgba(77, 38, 128, 0.06), 0 2px 8px -2px rgba(77, 38, 128, 0.04);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: linear-gradient(180deg, #F0E6FF 0%, #F9F5FF 42%, #FFFFFF 100%);
+    min-height: 100vh;
+    color: #1F1635;
+  }
+}
+
+/* Signature OvaCare gradients matching SwiftUI screens */
+.bg-ova-lavender {
+  background: linear-gradient(180deg, #EDE0FF 0%, #FFFFFF 100%);
+}
+
+.bg-ova-splash {
+  background: linear-gradient(180deg, #EDE0FC 0%, #D9B3FA 100%);
+}
+
+.bg-ova-header {
+  background: linear-gradient(135deg, #A154FC 0%, #C97DFF 100%);
+}
+
+.bg-ova-greeting {
+  background: linear-gradient(135deg, #BA61FF 0%, #7545F5 100%);
+}
+
+.bg-ova-button {
+  background: linear-gradient(90deg, #AD85FA 0%, #7D52D9 100%);
+}
+
+.bg-ova-button:hover {
+  background: linear-gradient(90deg, #9F70FA 0%, #6D42CC 100%);
+}
+
+.bg-ova-splash-button {
+  background: linear-gradient(90deg, #8B31E8 0%, #5B8AF0 100%);
+}
+
+.bg-ova-details {
+  background: linear-gradient(180deg, #EDE0FC 0%, #DCEBFF 100%);
+}
+
+/* Subtle animations */
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.35s ease-out both;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.22s ease-out both;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(125, 82, 217, 0.24);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(125, 82, 217, 0.42);
+}
