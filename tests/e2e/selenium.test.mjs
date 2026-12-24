@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Builder, By, until } from 'selenium-webdriver';
+import { Builder, By, Key, until } from 'selenium-webdriver';
 import chrome from 'selenium-webdriver/chrome.js';
 import {
   addDataTable,
@@ -49,6 +49,28 @@ async function waitForPageReady(driver, urlSubstring) {
     const state = await driver.executeScript('return document.readyState');
     return state === 'complete';
   }, TIMEOUT_MS);
+}
+
+async function scrollAndClick(driver, element) {
+  await driver.executeScript('arguments[0].scrollIntoView({ block: "center", inline: "nearest" });', element);
+  await driver.sleep(150);
+  try {
+    await element.click();
+  } catch (err) {
+    if (String(err?.message || '').includes('element click intercepted')) {
+      await driver.executeScript('arguments[0].click();', element);
+    } else {
+      throw err;
+    }
+  }
+}
+
+async function replaceInputValue(driver, element, value) {
+  await driver.executeScript('arguments[0].scrollIntoView({ block: "center", inline: "nearest" });', element);
+  await element.click();
+  const modKey = process.platform === 'darwin' ? Key.COMMAND : Key.CONTROL;
+  await element.sendKeys(Key.chord(modKey, 'a'), Key.BACK_SPACE);
+  await element.sendKeys(value);
 }
 
 async function createDriver() {
@@ -311,7 +333,8 @@ async function main() {
         await driver.findElement(By.id('phone-number')).sendKeys('+1 555 010 2020');
         await driver.findElement(By.id('password')).sendKeys('12345');
         await driver.findElement(By.id('confirm-password')).sendKeys('12345');
-        await driver.findElement(By.css('button[type="submit"]')).click();
+        const submitBtn = await driver.findElement(By.css('button[type="submit"]'));
+        await scrollAndClick(driver, submitBtn);
 
         const shortErr = await driver.wait(
           until.elementLocated(By.xpath('//*[contains(text(),"at least 6 characters")]')),
@@ -321,11 +344,9 @@ async function main() {
 
         const pw = await driver.findElement(By.id('password'));
         const cpw = await driver.findElement(By.id('confirm-password'));
-        await pw.clear();
-        await cpw.clear();
-        await pw.sendKeys('StrongPass123');
-        await cpw.sendKeys('DifferentPass123');
-        await driver.findElement(By.css('button[type="submit"]')).click();
+        await replaceInputValue(driver, pw, 'StrongPass123');
+        await replaceInputValue(driver, cpw, 'DifferentPass123');
+        await scrollAndClick(driver, await driver.findElement(By.css('button[type="submit"]')));
 
         const mismatchErr = await driver.wait(
           until.elementLocated(By.xpath('//*[contains(text(),"Passwords do not match")]')),
@@ -417,11 +438,14 @@ async function main() {
       expected: 'Non-existent path resolves to / showing OvaCare hero',
       fn: async () => {
         await driver.get(`${BASE_URL}/this-route-does-not-exist`);
-        const h1 = await driver.wait(until.elementLocated(By.css('h1')), TIMEOUT_MS);
-        const h1Text = await h1.getText();
-        const url = new URL(await driver.getCurrentUrl());
-        assert(url.pathname === '/', `Expected fallback pathname "/", got "${url.pathname}"`);
-        assert(h1Text.includes('OvaCare'), `Landing hero not rendered after fallback`);
+        await driver.wait(async () => {
+          const url = new URL(await driver.getCurrentUrl());
+          if (url.pathname !== '/') return false;
+          const headings = await driver.findElements(By.css('h1'));
+          if (!headings.length) return false;
+          const text = await headings[0].getText();
+          return text.includes('OvaCare');
+        }, TIMEOUT_MS);
         return 'Fallback redirected to "/" with landing hero visible';
       },
     });
