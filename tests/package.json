@@ -1,0 +1,18 @@
+{
+  "name": "ovacare-qa-suite",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "OvaCare Selenium E2E, defensive PHP backend static security audit, and Node.js load tests with Excel (.xlsx) reporting.",
+  "scripts": {
+    "test:security": "node security/backend-audit.mjs",
+    "test:e2e": "node e2e/selenium.test.mjs",
+    "test:load": "node load/load-test.mjs",
+    "report:master": "node build-master-report.mjs",
+    "test:all": "node run-all.mjs"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "selenium-webdriver": "^4.29.0"
+  }
+}

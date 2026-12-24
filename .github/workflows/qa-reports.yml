@@ -1,0 +1,170 @@
+name: OvaCare QA & Excel Reports
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_security:
+        description: 'Run Backend PHP Static Security Audit (SAST)'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+      run_e2e:
+        description: 'Run Selenium E2E Tests'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+      run_load:
+        description: 'Run Node.js Load Test'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+      load_concurrency:
+        description: 'Concurrent virtual users for load test (1-25)'
+        required: false
+        default: '5'
+        type: string
+      load_duration_sec:
+        description: 'Load test duration per endpoint in seconds (3-60)'
+        required: false
+        default: '10'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  qa-reports:
+    name: E2E Selenium, Security Audit & Load Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      BASE_URL: http://127.0.0.1:4173
+      HEADLESS: 'true'
+      REPORT_DIR: ${{ github.workspace }}/tests/reports
+      CONCURRENCY: ${{ inputs.load_concurrency || '5' }}
+      DURATION_SEC: ${{ inputs.load_duration_sec || '10' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: ovacare-web/package-lock.json
+
+      - name: Install & build frontend (ovacare-web)
+        working-directory: ovacare-web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install QA test dependencies
+        working-directory: tests
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Ensure Google Chrome is available
+        if: ${{ inputs.run_e2e != 'false' }}
+        run: |
+          if ! command -v google-chrome >/dev/null 2>&1; then
+            echo "Google Chrome not found; installing..."
+            sudo apt-get update
+            sudo apt-get install -y wget ca-certificates
+            wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+            sudo apt-get install -y ./google-chrome-stable_current_amd64.deb
+            rm -f google-chrome-stable_current_amd64.deb
+          fi
+          google-chrome --version
+
+      - name: Start Vite preview server
+        if: ${{ inputs.run_e2e != 'false' || inputs.run_load != 'false' }}
+        working-directory: ovacare-web
+        run: |
+          nohup npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/vite-preview.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:4173/ >/dev/null; then
+              echo "Preview server is ready."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Preview server failed to start:"
+          cat /tmp/vite-preview.log
+          exit 1
+
+      - name: Run Backend PHP Static Security Audit (Excel Report)
+        id: security
+        if: ${{ inputs.run_security != 'false' }}
+        continue-on-error: true
+        working-directory: tests
+        run: npm run test:security
+
+      - name: Run Selenium E2E Tests (Excel Report)
+        id: e2e
+        if: ${{ inputs.run_e2e != 'false' }}
+        continue-on-error: true
+        working-directory: tests
+        env:
+          TEST_PATIENT_EMAIL: ${{ secrets.TEST_PATIENT_EMAIL }}
+          TEST_PATIENT_PASSWORD: ${{ secrets.TEST_PATIENT_PASSWORD }}
+          TEST_DOCTOR_EMAIL: ${{ secrets.TEST_DOCTOR_EMAIL }}
+          TEST_DOCTOR_PASSWORD: ${{ secrets.TEST_DOCTOR_PASSWORD }}
+        run: npm run test:e2e
+
+      - name: Run Node.js Load Test (Excel Report)
+        id: load
+        if: ${{ inputs.run_load != 'false' }}
+        continue-on-error: true
+        working-directory: tests
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL || '' }}
+        run: npm run test:load
+
+      - name: Build Master QA Excel Report & Step Summary
+        if: always()
+        working-directory: tests
+        run: npm run report:master
+
+      - name: Upload Excel Reports & Failure Screenshots as Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ovacare-qa-excel-reports-${{ github.run_number }}
+          path: |
+            tests/reports/*.xlsx
+            tests/reports/*.json
+            tests/reports/screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Stop preview server
+        if: always()
+        run: pkill -f "vite preview" || true
+
+      - name: Enforce test step results
+        if: always()
+        run: |
+          if [ "${{ steps.e2e.outcome }}" = "failure" ]; then
+            echo "Selenium E2E tests failed. Download Excel report from Artifacts for details."
+            exit 1
+          fi
+          if [ "${{ steps.load.outcome }}" = "failure" ]; then
+            echo "Load test SLA failed. Download Excel report from Artifacts for details."
+            exit 1
+          fi
+          echo "QA workflow completed. All Excel reports uploaded to Artifacts."
